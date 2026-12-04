@@ -1132,7 +1132,7 @@ function buildDeleteSection(){
   const sec=document.getElementById('del-section');
   sec.innerHTML='';
   if(!tipo)return;
-  const EMPS_HORAS=EMP_LIST.filter(e=>!e.soloTraspasos).map(e=>'<option value="'+e.name+'">'+e.name+'</option>').join('');
+  const EMPS_HORAS=EMP_LIST.filter(e=>!e.soloTraspasos).map(e=>'<option value="'+e.name+'">'+e.name+'</option>').join('')+'<option value="Chiño">Chiño</option>';
   const EMPS_DIETAS='<option value="Marcelino">Marcelino</option><option value="Pascual">Pascual</option>';
   const EMPS_TAREAS=EMP_LIST.filter(e=>!e.soloTraspasos).map(e=>'<option value="'+e.name+'">'+e.name+'</option>').join('')+'<option value="Chiño">Chiño</option>';
   const now=new Date();
