@@ -478,8 +478,14 @@
     <div id="adm-tab-4" class="content" style="display:none;">
       <div class="section-title">Generar informe</div>
       <!-- Empleado y Mes -->
-      <div class="field"><label>Empleado</label><select id="inf-emp"></select></div>
-      <div class="field"><label>Mes</label><select id="inf-month"></select></div>
+      <div class="field"><label>Empleado</label><select id="inf-emp" onchange="onInfEmpChange()"></select></div>
+      <!-- Toggle Mes / Año -->
+      <div style="display:flex;gap:0;margin-bottom:8px;border:1px solid #d0d0e8;border-radius:8px;overflow:hidden;width:fit-content;">
+        <button id="inf-toggle-mes" onclick="setInfMode('mes')" style="padding:7px 20px;font-size:13px;border:none;cursor:pointer;background:#6c63ff;color:#fff;font-weight:600;">Mes</button>
+        <button id="inf-toggle-anio" onclick="setInfMode('anio')" style="padding:7px 20px;font-size:13px;border:none;cursor:pointer;background:#f0f0ff;color:#6c63ff;font-weight:600;">Año completo</button>
+      </div>
+      <div id="inf-mes-row" class="field"><label>Mes</label><select id="inf-month"></select></div>
+      <div id="inf-anio-row" class="field" style="display:none;"><label>Año</label><select id="inf-year"><option value="">Cargando...</option></select></div>
       <!-- Checkboxes -->
       <div style="display:flex;gap:16px;flex-wrap:wrap;margin:12px 0;">
         <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="inf-chk-horas" checked> Horas</label>
@@ -927,6 +933,71 @@ function buildInformesTab(){
   pteSel.innerHTML='<option value="TODOS">Todos los empleados</option>';
   EMP_LIST.filter(e=>!e.soloTraspasos).forEach(e=>{const o=document.createElement('option');o.value=e.name;o.textContent=e.name;pteSel.appendChild(o);});
   const pch=document.createElement('option');pch.value='Chiño';pch.textContent='Chiño';pteSel.appendChild(pch);
+  // Cargar años dinámicamente desde BD
+  loadInformeYears();
+  // Estado inicial del toggle
+  setInfMode('mes');
+}
+
+function setInfMode(mode){
+  window._infMode=mode;
+  const mesRow=document.getElementById('inf-mes-row');
+  const anioRow=document.getElementById('inf-anio-row');
+  const btnMes=document.getElementById('inf-toggle-mes');
+  const btnAnio=document.getElementById('inf-toggle-anio');
+  if(mode==='mes'){
+    if(mesRow)mesRow.style.display='';
+    if(anioRow)anioRow.style.display='none';
+    if(btnMes){btnMes.style.background='#6c63ff';btnMes.style.color='#fff';}
+    if(btnAnio){btnAnio.style.background='#f0f0ff';btnAnio.style.color='#6c63ff';}
+  }else{
+    if(mesRow)mesRow.style.display='none';
+    if(anioRow)anioRow.style.display='';
+    if(btnMes){btnMes.style.background='#f0f0ff';btnMes.style.color='#6c63ff';}
+    if(btnAnio){btnAnio.style.background='#6c63ff';btnAnio.style.color='#fff';}
+  }
+}
+
+function onInfEmpChange(){
+  // Si se selecciona un empleado individual, forzar modo mes (el año solo aplica a TODOS)
+  const empVal=document.getElementById('inf-emp').value;
+  if(empVal!=='TODOS'){
+    setInfMode('mes');
+    const btnAnio=document.getElementById('inf-toggle-anio');
+    if(btnAnio){btnAnio.disabled=true;btnAnio.style.opacity='0.4';btnAnio.title='Solo disponible para Todos los empleados';}
+  }else{
+    const btnAnio=document.getElementById('inf-toggle-anio');
+    if(btnAnio){btnAnio.disabled=false;btnAnio.style.opacity='1';btnAnio.title='';}
+  }
+}
+
+async function loadInformeYears(){
+  const yrSel=document.getElementById('inf-year');
+  if(!yrSel)return;
+  try{
+    // Traer muestras de las 3 tablas para detectar años presentes
+    const [h,d,t]=await Promise.all([
+      fetch(API_URL+'?select=fecha&limit=2000&order=id.asc',{headers:HDR}).then(r=>r.json()).catch(()=>[]),
+      fetch(API_DIETS+'?select=fecha&limit=2000&order=id.asc',{headers:HDR}).then(r=>r.json()).catch(()=>[]),
+      fetch(API_TAREAS+'?select=fecha&limit=2000&order=id.asc',{headers:HDR}).then(r=>r.json()).catch(()=>[])
+    ]);
+    const years=new Set();
+    [...h,...d,...t].forEach(r=>{
+      if(r&&r.fecha){const p=String(r.fecha).split('/');if(p.length===3&&p[2])years.add(p[2]);}
+    });
+    // Ordenar descendente
+    const sorted=[...years].sort((a,b)=>parseInt(b)-parseInt(a));
+    yrSel.innerHTML='';
+    if(!sorted.length){
+      // Fallback: año actual
+      sorted.push(String(new Date().getFullYear()));
+    }
+    sorted.forEach(y=>{
+      const o=document.createElement('option');o.value=y;o.textContent='Año '+y;yrSel.appendChild(o);
+    });
+  }catch(e){
+    yrSel.innerHTML='<option value="'+new Date().getFullYear()+'">Año '+new Date().getFullYear()+'</option>';
+  }
 }
 
 async function generateInforme(){
@@ -935,6 +1006,8 @@ async function generateInforme(){
   const chkTareas=document.getElementById('inf-chk-tareas').checked;
   const empVal=document.getElementById('inf-emp').value;
   const monthVal=document.getElementById('inf-month').value;
+  const yearVal=document.getElementById('inf-year')?document.getElementById('inf-year').value:'';
+  const modoAnio=(window._infMode==='anio')&&empVal==='TODOS'&&yearVal;
   if(!chkHoras&&!chkDietas&&!chkTareas){alert('Selecciona al menos un tipo de informe');return;}
   if(empVal!=='TODOS'){
     if(chkHoras)await generatePDF();
@@ -946,9 +1019,16 @@ async function generateInforme(){
   const btn=document.querySelector('#adm-tab-4 .btn-primary');
   if(btn){btn.disabled=true;btn.textContent='Generando...';}
   try{
-    const [yyyy,mm]=monthVal.split('-');
-    const monthName=MONTHS[parseInt(mm)-1]+' '+yyyy;
-    function matchMes(fecha){const p=String(fecha).split('/');return p.length===3&&p[2]===yyyy&&p[1]===mm;}
+    let yyyy,mm,monthName,matchMes;
+    if(modoAnio){
+      yyyy=yearVal;mm=null;
+      monthName='Año '+yyyy;
+      matchMes=function(fecha){const p=String(fecha).split('/');return p.length===3&&p[2]===yyyy;};
+    }else{
+      [yyyy,mm]=monthVal.split('-');
+      monthName=MONTHS[parseInt(mm)-1]+' '+yyyy;
+      matchMes=function(fecha){const p=String(fecha).split('/');return p.length===3&&p[2]===yyyy&&p[1]===mm;};
+    }
     const [horasRows,dietasRows,tareasRows]=await Promise.all([
       chkHoras?dbSelectAll():Promise.resolve([]),
       chkDietas?loadDietasAll():Promise.resolve([]),
@@ -1037,7 +1117,7 @@ async function generateInforme(){
         }
       }
     }
-    if(!pages.length){alert('No hay datos para el mes seleccionado');return;}
+    if(!pages.length){alert('No hay datos para el período seleccionado');return;}
     const html='<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Informe General - '+monthName+'</title><style>'+css+'</style></head><body>'+pages.join('')+'</body></html>';
     const w=window.open('','_blank');w.document.write(html);w.document.close();w.focus();
     setTimeout(()=>w.print(),600);
